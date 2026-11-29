@@ -3,6 +3,7 @@ import { createServerSupabase, createServiceClient } from "@/lib/supabase/server
 import { SEED } from "@/lib/plan2027";
 import { convert, SEED_PEOPLE, type LegacyRow } from "@/lib/planConvert";
 import type { Person, PDay, PlanEvent, Category } from "@/lib/plan";
+import { feedToken } from "@/lib/planFeed";
 import PlanApp from "./PlanApp";
 import "../plan.css";
 
@@ -116,6 +117,7 @@ export default async function Page({ params }: { params: { slug: string } }) {
       allCalendars={(calList || []).map((c: any) => ({ id: c.id, name: c.name, slug: c.slug, kind: c.kind || "events" }))}
       userEmail={user.email || ""}
       userId={user.id}
+      feedPath={`/plan/${cal.slug}/feed.ics?token=${feedToken(cal.id)}`}
     />
   );
 }
