@@ -19,6 +19,7 @@ type Props = {
   initialCategories: Category[];
   allCalendars: { id: string; name: string; slug: string; kind: string }[];
   userEmail: string;
+  feedPath: string;
   userId: string;
 };
 
@@ -35,7 +36,7 @@ const DOW = ["S", "M", "T", "W", "T", "F", "S"];
 const EV_SELECT = "id,title,start_day,end_day,place,category_id,must,note";
 const CAT_SELECT = "id,name,icon,color,sort,place";
 
-export default function PlanApp({ calendar, role, people, initialDays, initialEvents, initialCategories, allCalendars, userEmail, userId }: Props) {
+export default function PlanApp({ calendar, role, people, initialDays, initialEvents, initialCategories, allCalendars, userEmail, userId, feedPath }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const canWrite = role === "owner" || role === "editor";
@@ -58,6 +59,7 @@ export default function PlanApp({ calendar, role, people, initialDays, initialEv
   const [menuOpen, setMenuOpen] = useState(false);
   const [members, setMembers] = useState(false);
   const [catsOpen, setCatsOpen] = useState(false);
+  const [feedOpen, setFeedOpen] = useState(false);
   const [status, setStatus] = useState<{ text: string; kind: "ok" | "busy" | "err" }>({ text: "", kind: "ok" });
   const dragging = useRef(false);
 
@@ -300,6 +302,7 @@ export default function PlanApp({ calendar, role, people, initialDays, initialEv
                 </button>
               ))}
               {isOwner && <button className="menu__new" onClick={() => { setMenuOpen(false); setMembers(true); }}>✉️ Invite &amp; permissions</button>}
+              <button className="menu__new" onClick={() => { setMenuOpen(false); setFeedOpen(true); }}>📅 Show in Google Calendar</button>
               <button className="menu__new" onClick={signOut}>🚪 Sign out{userEmail ? ` (${userEmail})` : ""}</button>
             </div>
           )}
@@ -493,6 +496,7 @@ export default function PlanApp({ calendar, role, people, initialDays, initialEv
 
       {evEdit && <EventModal ev={evEdit} cats={cats} places={places.map((p) => p.place)} canWrite={canWrite} onSave={saveEvent} onDelete={deleteEvent} onClose={() => setEvEdit(null)} />}
       {catsOpen && <CategoriesModal calendarId={calendar.id} supabase={supabase} cats={cats} setCats={setCats} onClose={() => setCatsOpen(false)} />}
+      {feedOpen && <FeedModal feedPath={feedPath} onClose={() => setFeedOpen(false)} />}
       {members && <MembersModal calendarId={calendar.id} supabase={supabase} onClose={() => setMembers(false)} />}
     </div>
   );
@@ -779,6 +783,33 @@ function EventModal({ ev, cats, places, canWrite, onSave, onDelete, onClose }: {
             {ev.id && <button className="btn" onClick={() => { if (!arm) { setArm(true); setTimeout(() => setArm(false), 4000); return; } onDelete(ev); }}>{arm ? "Click again to delete" : "Delete"}</button>}
             <button className="btn btn--primary" disabled={!e.title.trim() || !e.start_day || !e.end_day} onClick={() => onSave(e)}>Save</button>
           </div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FeedModal({ feedPath, onClose }: { feedPath: string; onClose: () => void }) {
+  const [merge, setMerge] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const url = (typeof window !== "undefined" ? window.location.origin : "") + feedPath + (merge ? "&merge=1" : "");
+  async function copy() {
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* select the text instead */ }
+  }
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal__head"><h2>Show in Google Calendar</h2><button className="xbtn" onClick={onClose}>✕</button></div>
+        <div className="modal__body">
+          <p className="modal__hint">A read-only feed of this plan: an all-day entry each day with where Steve is and who he is with (for example “Barcelona · Milsy &amp; Mason” or “Miami · alone”). No reminders, and it never marks anyone as busy.</p>
+          <label className="fld"><span>Feed address</span><input readOnly value={url} onFocus={(e) => e.currentTarget.select()} /></label>
+          <div className="fld2" style={{ alignItems: "center" }}>
+            <button className="btn btn--primary" onClick={copy}>{copied ? "Copied" : "Copy address"}</button>
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={merge} onChange={(e) => setMerge(e.target.checked)} /> One banner per stay instead of one entry per day</label>
+          </div>
+          <div className="sec-label">How to add it</div>
+          <p className="modal__hint">On a computer, open calendar.google.com → Other calendars → + → From URL, paste the address and choose Add calendar. It then appears on your phone too. Google re-reads the feed on its own schedule, so changes made here can take up to a day to show.</p>
+          <p className="modal__hint">Anyone who has this address can see the feed, so only share it with people who should see the plan.</p>
         </div>
       </div>
     </div>
