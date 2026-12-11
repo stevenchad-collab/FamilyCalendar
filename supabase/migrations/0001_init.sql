@@ -118,9 +118,6 @@ drop policy if exists mem_owner on calendar_members;
 create policy mem_owner on calendar_members for all
   using (exists (select 1 from calendars c where c.id = calendar_id and c.owner_id = auth.uid()))
   with check (exists (select 1 from calendars c where c.id = calendar_id and c.owner_id = auth.uid()));
--- allow a creator to insert their own owner membership row
-drop policy if exists mem_self_insert on calendar_members;
-create policy mem_self_insert on calendar_members for insert with check (user_id = auth.uid());
 
 -- child tables: members of the parent calendar get full access
 drop policy if exists et_all on event_types;
