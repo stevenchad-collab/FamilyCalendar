@@ -33,12 +33,14 @@ type Props = {
   initialEvents: UIEvent[];
   allCalendars: { id: string; name: string; slug: string; kind?: string }[];
   userEmail: string;
+  role: "owner" | "editor" | "viewer";
 };
 
-export default function CalendarApp({ calendar, initialTypes, initialEvents, allCalendars, userEmail }: Props) {
+export default function CalendarApp({ calendar, initialTypes, initialEvents, allCalendars, userEmail, role }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const cal = calendar;
+  const canInvite = role === "owner" || role === "editor";
 
   const [types, setTypes] = useState<EventType[]>(initialTypes);
   const [events, setEvents] = useState<UIEvent[]>(initialEvents);
@@ -270,7 +272,7 @@ export default function CalendarApp({ calendar, initialTypes, initialEvents, all
                 </button>
               ))}
               <button className="menu__new" onClick={() => { setMenuOpen(false); setModal({ kind: "newcal" }); }}>+ New calendar</button>
-              <button className="menu__new" onClick={() => { setMenuOpen(false); setModal({ kind: "invite" }); }}>✉️ Invite family</button>
+              {canInvite && <button className="menu__new" onClick={() => { setMenuOpen(false); setModal({ kind: "invite" }); }}>✉️ Invite to this calendar</button>}
               {isOwnerAccount && <button className="menu__new" onClick={() => { setMenuOpen(false); setModal({ kind: "log" }); }}>🕘 Change log</button>}
               <button className="menu__new" onClick={signOut}>🚪 Sign out{userEmail ? ` (${userEmail})` : ""}</button>
             </div>
@@ -437,7 +439,7 @@ export default function CalendarApp({ calendar, initialTypes, initialEvents, all
         <NewCalendarModal onClose={() => setModal(null)} onCreate={createCalendar} />
       )}
       {modal?.kind === "invite" && (
-        <InviteModal onClose={() => setModal(null)} onInvite={sendInvite} loadInvites={loadInvites} />
+        <InviteModal calendarName={cal.name} onClose={() => setModal(null)} onInvite={sendInvite} loadInvites={loadInvites} />
       )}
       {modal?.kind === "log" && (
         <ChangeLogModal onClose={() => setModal(null)} loadLog={loadLog} />
@@ -731,8 +733,8 @@ function NewCalendarModal({ onClose, onCreate }: any) {
   );
 }
 
-/* ---------- Invite family ---------- */
-function InviteModal({ onClose, onInvite, loadInvites }: any) {
+/* ---------- Invite to this calendar ---------- */
+function InviteModal({ calendarName, onClose, onInvite, loadInvites }: any) {
   const [email, setEmail] = useState("");
   const [rows, setRows] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
@@ -747,7 +749,7 @@ function InviteModal({ onClose, onInvite, loadInvites }: any) {
     setBusy(false);
   }
   return (
-    <Overlay onClose={onClose} title="Invite family">
+    <Overlay onClose={onClose} title={`Invite to ${calendarName}`}>
       <p className="modal__hint">Enter an email to grant full editor access. Tell them to sign in at this site with that exact email — they&apos;re added automatically the first time they log in.</p>
       <div className="fld2" style={{ alignItems: "flex-end" }}>
         <label className="fld"><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="milsy@example.com" onKeyDown={(e) => { if (e.key === "Enter") add(); }} /></label>
