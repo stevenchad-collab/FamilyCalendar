@@ -617,17 +617,42 @@ function Stays({ S, people, pd, tog, person, setPerson, canWrite, onNote, onPick
   const [nwExtra, setNwExtra] = useState<Set<string>>(new Set());
   const nwFor = people.filter((x) => (p && x.id === p.id) || nwExtra.has(x.id));
   const nwOk = DAY_INDEX[nw.a] !== undefined && DAY_INDEX[nw.b] !== undefined && nw.a <= nw.b && !!nw.place.trim() && !!nw.loc;
+  const fromRef = useRef<HTMLInputElement>(null), toRef = useRef<HTMLInputElement>(null);
+  const [nwErr, setNwErr] = useState("");
+  const [flash, setFlash] = useState<string | null>(null);
+  // what, if anything, stops this stay being added. Dates are also read from the boxes themselves in case the
+  // browser changed one without telling React. An empty box can show a greyed placeholder date that looks filled in.
+  const nwProblem = (a: string, b: string) => {
+    const bad = (x: string) => DAY_INDEX[x] === undefined;
+    if (bad(a)) return a ? "The From date must be in 2027." : "The From date isn't complete: enter month, day and year (grey digits are only a placeholder).";
+    if (bad(b)) return b ? "The To date must be in 2027." : "The To date isn't complete: enter month, day and year (grey digits are only a placeholder).";
+    if (a > b) return "The To date is before the From date.";
+    if (!nw.place.trim()) return "Enter a place.";
+    if (!nw.loc) return "Choose a country.";
+    return "";
+  };
   const setPlace = (v: string) => { const k = places.find((x) => norm(x.place) === norm(v)); setNw((o) => ({ ...o, place: v, loc: k ? k.loc : o.loc })); };
   const addStay = () => {
-    if (!nwOk || !p) return;
+    if (!p) return;
+    const a = nw.a || fromRef.current?.value || "", b = nw.b || toRef.current?.value || "";
+    const problem = nwProblem(a, b);
+    setNwErr(problem);
+    if (problem) return;
     const note = nw.note.trim() || null;
-    const days = DAYS.slice(DAY_INDEX[nw.a], DAY_INDEX[nw.b] + 1);
+    const days = DAYS.slice(DAY_INDEX[a], DAY_INDEX[b] + 1);
     write(nwFor.flatMap((x) => {
       const home = !!x.default_place && norm(x.default_place) === norm(nw.place) && !note;
       return days.map((d) => ({ person_id: x.id, day: d, row: home ? null : { place: nw.place.trim(), loc: nw.loc as Loc, note } }));
     }));
     setNw({ a: "", b: "", place: "", loc: "", note: "" });
+    setFlash(a); // the new stay lands in date order, often off screen: scroll to it and highlight it
   };
+  useEffect(() => {
+    if (!flash) return;
+    document.querySelector(".plan__ranges tr.is-new")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const t = setTimeout(() => setFlash(null), 3500);
+    return () => clearTimeout(t);
+  }, [flash]);
   // one row per run of consecutive days in the same place (notes do not split a stay)
   const rows = useMemo(() => {
     const out: StayRow[] = [];
@@ -706,8 +731,8 @@ function Stays({ S, people, pd, tog, person, setPerson, canWrite, onNote, onPick
             )}
             {canWrite && (
               <tr className="addrow">
-                <td className="n"><input type="date" aria-label="New stay from" value={nw.a} min={DAYS[0]} max={DAYS[DAYS.length - 1]} onChange={(e) => setNw((o) => ({ ...o, a: e.target.value, b: !o.b || o.b < e.target.value ? e.target.value : o.b }))} /></td>
-                <td className="n"><input type="date" aria-label="New stay to" value={nw.b} min={nw.a || DAYS[0]} max={DAYS[DAYS.length - 1]} onChange={(e) => setNw((o) => ({ ...o, b: e.target.value }))} /></td>
+                <td className="n"><input ref={fromRef} type="date" aria-label="New stay from" value={nw.a} min={DAYS[0]} max={DAYS[DAYS.length - 1]} onChange={(e) => setNw((o) => ({ ...o, a: e.target.value, b: !o.b || o.b < e.target.value ? e.target.value : o.b }))} /></td>
+                <td className="n"><input ref={toRef} type="date" aria-label="New stay to" value={nw.b} min={DAYS[0]} max={DAYS[DAYS.length - 1]} onChange={(e) => setNw((o) => ({ ...o, b: e.target.value }))} /></td>
                 <td className="n">{nwOk ? DAY_INDEX[nw.b] - DAY_INDEX[nw.a] + 1 : ""}</td>
                 <td colSpan={4}>
                   <span className="dcell">
@@ -719,15 +744,16 @@ function Stays({ S, people, pd, tog, person, setPerson, canWrite, onNote, onPick
                   <datalist id="stay-places">{places.map((x) => <option key={x.place} value={x.place} />)}</datalist>
                 </td>
                 <td><input type="text" aria-label="Note" placeholder="Note (optional)" value={nw.note} onChange={(e) => setNw((o) => ({ ...o, note: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") addStay(); }} /></td>
-                <td><button className="btn btn--primary mrg" disabled={!nwOk} onClick={addStay}>＋ Add stay{nwFor.length > 1 ? ` for ${nwFor.length}` : ""}</button></td>
+                <td><button className="btn btn--primary mrg" onClick={addStay}>＋ Add stay{nwFor.length > 1 ? ` for ${nwFor.length}` : ""}</button></td>
               </tr>
             )}
+            {canWrite && nwErr && <tr className="addrow addrow--err"><td colSpan={9} role="alert">{nwErr}</td></tr>}
             {rows.length === 0 && <tr><td colSpan={9} className="no">Nothing entered for {p.name} yet.{canWrite ? " Use the row above to add a stay." : ""}</td></tr>}
             {rows.map((r, i) => {
               const edit = canWrite && r.explicit;
               const dow = (d: string) => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short" });
               return (
-                <tr key={r.a + r.place}>
+                <tr key={r.a + r.place} className={flash && flash >= r.a && flash <= r.b ? "is-new" : undefined}>
                   <td className="n">{edit ? <span className="dcell"><i>{dow(r.a)}</i><DateBox label="From" value={r.a} min={DAYS[0]} max={r.b} onCommit={(v) => move(i, v, r.b)} /></span> : fmt(r.a)}</td>
                   <td className="n">{edit ? <span className="dcell"><i>{dow(r.b)}</i><DateBox label="To" value={r.b} min={r.a} max={DAYS[DAYS.length - 1]} onCommit={(v) => move(i, r.a, v)} /></span> : r.a === r.b ? "" : fmt(r.b)}</td>
                   <td className="n">{r.days.length}</td>
